@@ -1,6 +1,6 @@
-"""Send a message to the club's GitHub discussion (training repo: FAKE token)."""
-GITHUB_TOKEN = "ghp_FAKE7lessonQ16trainingX0nlyNOTreal4u"
+"""Send a message to the club's GitHub discussion. The token comes from the environment."""
+import os
 
 
 def headers():
-    return {"Authorization": f"Bearer {GITHUB_TOKEN}"}
+    return {"Authorization": f"Bearer {os.environ['GITHUB_TOKEN']}"}
