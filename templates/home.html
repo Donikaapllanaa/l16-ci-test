@@ -1,0 +1,5 @@
+<html><head><title>Club app</title></head><body>
+<h1>Club sign-up</h1>
+<form method="post" action="/signup">Name <input name="name"> People <input name="people"> <button>Sign up</button></form>
+<ul>{% for name, people in signups %}<li>{{ name }} ({{ people }})</li>{% endfor %}</ul>
+</body></html>

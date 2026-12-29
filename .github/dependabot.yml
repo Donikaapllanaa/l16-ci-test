@@ -1,0 +1,12 @@
+# Dependabot (free on GitHub): opens pull requests when a library or an action needs an update.
+version: 2
+updates:
+  - package-ecosystem: "pip"            # requirements.txt
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+  - package-ecosystem: "github-actions" # keeps the SHA pins in security.yml up to date
+    directory: "/"
+    schedule:
+      interval: "weekly"

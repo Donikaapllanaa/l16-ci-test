@@ -1,0 +1,81 @@
+# Class security workflow (Hacking course, Lesson 16). Read it and change it; you don't have to write it.
+# Every action is pinned to a full commit SHA (a tag can be moved: trivy-action, March 2026).
+# Every tool is pinned to a version and checked with its SHA256 before it runs.
+name: security
+
+on:
+  pull_request:                 # every pull request
+  push:
+    branches: [main]            # and every change on main
+  schedule:
+    - cron: "17 5 * * 1"        # Mondays 05:17 UTC: refreshes the Trivy database cache on main
+
+permissions:
+  contents: read                # the workflow may read the code, nothing else
+
+jobs:
+  bandit:
+    name: Bandit (Python code)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0   # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Install Bandit 1.9.4 (versions and checksums in ci/requirements-bandit.txt)
+        run: pip install --require-hashes --no-deps -r ci/requirements-bandit.txt
+      - name: Bandit (fails on medium or high findings)
+        run: bandit -r app -ll
+
+  gitleaks:
+    name: Gitleaks (secrets)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          fetch-depth: 0          # the whole history, not only the last commit
+          persist-credentials: false
+      - name: Install Gitleaks 8.30.1 (program, not the official action)
+        run: |
+          curl -sSfL -o gitleaks.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tgz" | sha256sum -c -
+          tar xzf gitleaks.tgz gitleaks && rm gitleaks.tgz
+      - name: Gitleaks on the commits of this pull request
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: ./gitleaks git . --config ci/gitleaks-class.toml --redact --no-banner --verbose --log-opts="$BASE..$HEAD"
+      - name: Gitleaks on the whole history (main and weekly)
+        if: github.event_name != 'pull_request'
+        # --log-opts=HEAD: only the history of this branch (by default Gitleaks reads ALL branches, so main would fail for an open PR)
+        run: ./gitleaks git . --config ci/gitleaks-class.toml --redact --no-banner --verbose --log-opts="HEAD"
+
+  trivy:
+    name: Trivy (libraries)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Trivy 0.77.0 (program, not trivy-action)
+        run: |
+          curl -sSfL -o trivy.tgz https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
+          echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  trivy.tgz" | sha256sum -c -
+          tar xzf trivy.tgz trivy && rm trivy.tgz
+      - name: Week number for the database cache
+        id: week
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+      - name: Trivy database cache (one per week; pull requests reuse the one from main)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9   # v6.1.0
+        with:
+          path: ~/.cache/trivy/db
+          key: trivy-db-${{ steps.week.outputs.week }}
+          restore-keys: trivy-db-
+      - name: Trivy on requirements.txt (fails on HIGH or CRITICAL with a fix)
+        run: ./trivy fs --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress requirements.txt

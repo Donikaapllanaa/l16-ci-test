@@ -1,0 +1,31 @@
+# Lesson 15 class rules: Gitleaks' default rules + 3 rules for secrets students used in Homelabs.
+# Use: gitleaks git --config gitleaks-class.toml <repo>
+title = "Hacking course class rules"
+[extend]
+useDefault = true
+
+[[rules]]
+id = "tailscale-auth-key"
+description = "Tailscale auth key (not in Gitleaks' default rules)"
+regex = '''tskey-(?:auth|client|api)-[A-Za-z0-9]{6,}-[A-Za-z0-9]{10,}'''
+keywords = ["tskey-"]
+
+[[rules]]
+id = "password-assignment"
+description = "A password written into a file (PASSWORD=..., password: ...)"
+regex = '''(?i)(?:pass(?:word|wd)?|pwd)[A-Z_]*[ \t]*[:=][ \t]*["']?([^\s"'#]{8,})'''
+secretGroup = 1
+keywords = ["pass", "pwd"]
+[[rules.allowlists]]
+description = "reading the secret from the environment or a placeholder is the safe way"
+regexes = ['''^os\.environ''', '''getenv''', '''^\$\{?[A-Z_]+''', '''(?i)change-?me''']
+
+[[rules]]
+id = "url-with-password"
+description = "user:password inside a URL (database or service address)"
+regex = '''[a-z][a-z0-9+.-]*://[^\s:/@]+:([^\s:/@]{6,})@'''
+secretGroup = 1
+keywords = ["://"]
+[[rules.allowlists]]
+description = "placeholders"
+regexes = ['''(?i)change-?me''', '''^\$\{?[A-Z_]+''']
